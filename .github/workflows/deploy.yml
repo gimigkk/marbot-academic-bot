@@ -490,20 +490,35 @@ jobs:
     timeout-minutes: 2
     
     steps:
-      - name: 📤 Send WhatsApp notification
-        run: echo -e "\033[0;36m📤 Sending success notification...\033[0m"
-        
-      - uses: joelwmale/webhook-action@master
-        with:
-          url: ${{ secrets.WAHA_URL }}/api/sendText
-          headers: '{"X-Api-Key": "${{ secrets.WAHA_API_KEY }}", "Content-Type": "application/json"}'
-          body: |
-            {
-              "session": "default",
-              "chatId": "${{ secrets.DEBUG_GROUP_ID }}",
-              "text": "*[ MARBOT UPDATE SUCCESS ]*\n_${{ needs.prepare.outputs.commit_message_escaped }}_\n\n*[ `#${{ needs.prepare.outputs.short_sha }}` by ${{ needs.prepare.outputs.author_name }} ]* +${{ needs.prepare.outputs.additions }} -${{ needs.prepare.outputs.deletions }}\nhttps://github.com/${{ github.repository }}/commit/${{ needs.prepare.outputs.short_sha }}",
-              "linkPreview": false
-            }
+      - name: 📤 Send WhatsApp notification via SSH
+        env:
+          DEBUG_GROUP_ID: ${{ secrets.DEBUG_GROUP_ID }}
+          COMMIT_MSG: ${{ needs.prepare.outputs.commit_message }}
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          AUTHOR_NAME: ${{ needs.prepare.outputs.author_name }}
+          ADDITIONS: ${{ needs.prepare.outputs.additions }}
+          DELETIONS: ${{ needs.prepare.outputs.deletions }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          echo -e "\033[0;36m📤 Sending success notification via SSH...\033[0m"
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          TEXT=$(printf '*[ MARBOT UPDATE SUCCESS ]*\n_%s_\n\n*[ `#%s` by %s ]* +%s -%s\nhttps://github.com/%s/commit/%s' \
+            "$COMMIT_MSG" "$SHORT_SHA" "$AUTHOR_NAME" "$ADDITIONS" "$DELETIONS" "$REPO" "$SHORT_SHA")
+
+          PAYLOAD=$(jq -n --arg chatId "$DEBUG_GROUP_ID" --arg text "$TEXT" \
+            '{session: "default", chatId: $chatId, text: $text, linkPreview: false}')
+
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=no \
+              -o UserKnownHostsFile=/dev/null \
+              -o ConnectTimeout=20 \
+              -p ${{ secrets.VPS_PORT }} \
+              ${{ secrets.VPS_USERNAME }}@${{ secrets.VPS_HOST }} \
+              'WAHA_API_KEY=$(grep "^WAHA_API_KEY=" /opt/marbot-academic-bot/.env | cut -d= -f2); curl -fsS -X POST http://127.0.0.1:3001/api/sendText -H "X-Api-Key: $WAHA_API_KEY" -H "Content-Type: application/json" --data-binary @-' <<< "$PAYLOAD"
 
   notify-failure:
     name: 📱 Send Failure Notification
@@ -513,20 +528,36 @@ jobs:
     timeout-minutes: 2
     
     steps:
-      - name: 📤 Send WhatsApp notification
-        run: echo -e "\033[0;31m📤 Sending failure notification...\033[0m"
-        
-      - uses: joelwmale/webhook-action@master
-        with:
-          url: ${{ secrets.WAHA_URL }}/api/sendText
-          headers: '{"X-Api-Key": "${{ secrets.WAHA_API_KEY }}", "Content-Type": "application/json"}'
-          body: |
-            {
-              "session": "default",
-              "chatId": "${{ secrets.DEBUG_GROUP_ID }}",
-              "text": "*[ MARBOT UPDATE FAILED ]*\n_${{ needs.prepare.outputs.commit_message_escaped }}_\n\n*[ `#${{ needs.prepare.outputs.short_sha }}` by ${{ needs.prepare.outputs.author_name }} ]* +${{ needs.prepare.outputs.additions }} -${{ needs.prepare.outputs.deletions }}\n\n❌ Deployment failed\n🔍 Check logs:\n${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-              "linkPreview": false
-            }
+      - name: 📤 Send WhatsApp notification via SSH
+        env:
+          DEBUG_GROUP_ID: ${{ secrets.DEBUG_GROUP_ID }}
+          COMMIT_MSG: ${{ needs.prepare.outputs.commit_message }}
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          AUTHOR_NAME: ${{ needs.prepare.outputs.author_name }}
+          ADDITIONS: ${{ needs.prepare.outputs.additions }}
+          DELETIONS: ${{ needs.prepare.outputs.deletions }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -e
+          echo -e "\033[0;31m📤 Sending failure notification via SSH...\033[0m"
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          TEXT=$(printf '*[ MARBOT UPDATE FAILED ]*\n_%s_\n\n*[ `#%s` by %s ]* +%s -%s\n\n❌ Deployment failed\n🔍 Check logs:\n%s' \
+            "$COMMIT_MSG" "$SHORT_SHA" "$AUTHOR_NAME" "$ADDITIONS" "$DELETIONS" "$RUN_URL")
+
+          PAYLOAD=$(jq -n --arg chatId "$DEBUG_GROUP_ID" --arg text "$TEXT" \
+            '{session: "default", chatId: $chatId, text: $text, linkPreview: false}')
+
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=no \
+              -o UserKnownHostsFile=/dev/null \
+              -o ConnectTimeout=20 \
+              -p ${{ secrets.VPS_PORT }} \
+              ${{ secrets.VPS_USERNAME }}@${{ secrets.VPS_HOST }} \
+              'WAHA_API_KEY=$(grep "^WAHA_API_KEY=" /opt/marbot-academic-bot/.env | cut -d= -f2); curl -fsS -X POST http://127.0.0.1:3001/api/sendText -H "X-Api-Key: $WAHA_API_KEY" -H "Content-Type: application/json" --data-binary @-' <<< "$PAYLOAD"
 
   summary:
     name: 📊 Deployment Summary
