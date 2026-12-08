@@ -22,7 +22,7 @@ services:
       - DASHBOARD_USER=${DASHBOARD_USER:-admin}
       - DASHBOARD_PASS=${DASHBOARD_PASS:-changeme}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
@@ -35,17 +35,18 @@ services:
     image: devlikeapro/waha
     container_name: waha
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
+      - "172.17.0.1:3001:3000"
     environment:
-      - BASIC_AUTH=admin:admin
+      - BASIC_AUTH=${WAHA_BASIC_AUTH:-admin:changeme}
       - WAHA_API_KEY=${WAHA_API_KEY}
       - WHATSAPP_DEFAULT_ENGINE=GOWS
-      - WHATSAPP_HOOK_URL=http://172.17.0.1:3000/webhook
+      - WHATSAPP_HOOK_URL=http://backend:3000/webhook
       - WHATSAPP_HOOK_EVENTS=message.any
       - WHATSAPP_HOOK_MEDIA=true
       - WHATSAPP_DOWNLOAD_MEDIA=true
       - WHATSAPP_WEBHOOK_INCLUDE_QUOTED=true
-      - WAHA_PUBLIC_URL=http://43.133.129.209:3001
+      - WAHA_PUBLIC_URL=http://127.0.0.1:3001
     volumes:
       - ./waha/waha_data:/app/.sessions
     restart: unless-stopped
@@ -54,7 +55,7 @@ services:
     image: amir20/dozzle:latest
     container_name: dozzle
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped

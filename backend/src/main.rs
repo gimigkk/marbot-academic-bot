@@ -314,7 +314,7 @@ async fn main() {
     println!(" 🚀 \x1b[1;32mMARBOT IS ONLINE!\x1b[0m");
     println!("    📡 Listening on\t: \x1b[36mhttp://0.0.0.0:{}\x1b[0m", port);
     println!("    📍 Webhook URL\t: \x1b[36mhttp://localhost:{}/webhook\x1b[0m", port);
-    println!("    🎨 Dashboard\t: \x1b[36mhttp://43.133.129.209:{}/tui\x1b[0m", port);
+    println!("    🎨 Dashboard\t: \x1b[36mhttp://127.0.0.1:{}/tui\x1b[0m", port);
     println!("\x1b[1;30m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m");
     println!("\nWaiting for incoming messages...\n");
 
@@ -2023,41 +2023,37 @@ fn is_parallel_superset_or_equal(new_codes: &[String], existing_codes: &[String]
 
 async fn download_media_from_url(media_url: &str, logger: &tui::JobLogger) -> Result<String, String> {
     logger.log(&format!("   📥 Original URL: {}", media_url));
-    
 
-    let fixed_url = if media_url.contains("localhost:3000") {
-   
-        let waha_hosts = vec![
-            std::env::var("WAHA_URL").ok(),
-            Some("http://waha:3000".to_string()),
-            Some("http://marbot_waha:3000".to_string()),
-        ];
-                let base_url = waha_hosts.into_iter()
-            .flatten()
-            .next()
-            .unwrap_or_else(|| "http://waha:3000".to_string());
-        
-        // Extract the path from original URL
-        // From: http://localhost:3000/api/files/default/XXX.jpeg
-        // To:   http://waha:3000/api/files/default/XXX.jpeg
-        media_url.replace("http://localhost:3000", &base_url)
-    } else {
-        media_url.to_string()
-    };
-    
+    let parsed = reqwest::Url::parse(media_url)
+        .map_err(|e| format!("Invalid media URL: {}", e))?;
+
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err(format!("Blocked unsupported media URL scheme: {}", parsed.scheme()));
+    }
+
+    let path = parsed.path();
+    if !path.starts_with("/api/files/") || path.contains("..") {
+        logger.log(&format!("   🚫 Blocked untrusted media URL path: {}", path));
+        return Err(format!("Blocked untrusted media URL path: {}", path));
+    }
+
+    let waha_base = std::env::var("WAHA_URL")
+        .unwrap_or_else(|_| "http://waha:3000".to_string());
+    let fixed_url = format!("{}{}", waha_base.trim_end_matches('/'), path);
+
     logger.log(&format!("   📥 Downloading from: {}", fixed_url));
-    
 
     let api_key = std::env::var("WAHA_API_KEY")
         .unwrap_or_else(|_| "devkey123".to_string());
-    
+
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("Client error: {}", e))?;
-    
+
     let res = client
-        .get(&fixed_url)  
+        .get(&fixed_url)
         .header("X-Api-Key", api_key)
         .send()
         .await
